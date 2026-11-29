@@ -7,7 +7,9 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # ubuntu-latest era 26.04 el 22-nov-2026 y sdkmanager murió con
+    # "Failed to find package 'tools'" (run 44973114543). 24.04 sigue teniendo el SDK.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
