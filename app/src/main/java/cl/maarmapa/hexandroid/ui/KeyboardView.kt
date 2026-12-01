@@ -41,7 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.ComposeView
@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import kotlinx.coroutines.delay
 
 /**
@@ -185,17 +185,12 @@ private fun DictationButton(
                     var dy = 0f
                     while (true) {
                         val event = awaitPointerEvent()
-                        if (event.type == PointerEventType.Cancel) {
-                            pressed = false
-                            cancelArmed = false
-                            controller.cancelCapture()
-                            break
-                        }
                         dy += event.changes.maxOfOrNull { it.positionChange().y } ?: 0f
                         if (!cancelArmed && dy > cancelPx) cancelArmed = true
                         if (event.changes.none { it.pressed }) {
                             pressed = false
-                            if (cancelArmed) controller.cancelCapture() else controller.finishCapture()
+                            val cancelled = cancelArmed || event.changes.none { it.changedToUpIgnoreConsumed() }
+                            if (cancelled) controller.cancelCapture() else controller.finishCapture()
                             break
                         }
                     }
@@ -380,7 +375,7 @@ private fun ErrorPane(
 fun createHexKeyboardView(context: Context, controller: HexKeyboardController): View {
     val composeView = ComposeView(context)
     val owner = KeyboardLifecycleOwner()
-    ViewTreeLifecycleOwner.set(composeView, owner)
+    composeView.setViewTreeLifecycleOwner(owner)
     composeView.setViewCompositionStrategy(
         ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool
     )

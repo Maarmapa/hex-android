@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -205,9 +204,7 @@ private fun BackspaceKey(
                             intervalMs = 55L
                             continue
                         }
-                        if (event.type == PointerEventType.Cancel ||
-                            event.changes.none { it.pressed }
-                        ) {
+                        if (event.changes.none { it.pressed }) {
                             break
                         }
                     }

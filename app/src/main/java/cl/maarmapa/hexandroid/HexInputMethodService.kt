@@ -10,6 +10,8 @@ import cl.maarmapa.hexandroid.history.HistoryStore
 import cl.maarmapa.hexandroid.settings.RewriteSettings
 import cl.maarmapa.hexandroid.ui.KeyboardCallbacks
 import cl.maarmapa.hexandroid.ui.createHexKeyboardView
+import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
 
 /**
  * Hex for Android — IME de dictado on-device. Espejo de Hex (anomalyco/hex, MIT):
@@ -22,7 +24,7 @@ class HexInputMethodService : InputMethodService() {
     private lateinit var transcriber: Transcriber
     private lateinit var controller: cl.maarmapa.hexandroid.ui.HexKeyboardController
     private var input: InputConnection? = null
-    private var pcmCapturado: ShortArray? = null
+    private var dictationStartedAtMs: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -35,7 +37,11 @@ class HexInputMethodService : InputMethodService() {
                 override fun onCancelCapture() = cancelar()
                 override fun onCommit(text: String) { input?.commitText(text, 1) }
                 override fun onDelete() { input?.deleteSurroundingText(1, 0) }
-                override fun onEditorAction(action: Int) { input?.performEditorAction(action) }
+                override fun onEditorAction() {
+                    val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
+                        ?: EditorInfo.IME_ACTION_DONE
+                    input?.performEditorAction(action)
+                }
             }
         }
         // el limpiador de historial corre al arrancar (retención 7 días, cap 10k)
@@ -52,25 +58,33 @@ class HexInputMethodService : InputMethodService() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             controller.showError("concede el micrófono en los ajustes de Hex")
-            startActivity(android.content.Intent(this, cl.maarmapa.hexandroid.settings.SettingsActivity::class.java))
+            val intent = android.content.Intent(this, cl.maarmapa.hexandroid.settings.SettingsActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
             return
         }
-        controller.startedAt = System.currentTimeMillis()
+        dictationStartedAtMs = System.currentTimeMillis()
         recorder.start()
-        controller.startCapture()
     }
 
     private fun finishDictation() {
         val pcm = recorder.stop() ?: run { controller.showIdle(); return }
-        controller.transcribing()
-        thread {
+        thread(name = "hex-transcribe") {
             try {
                 val crudo = transcriber.transcribe(pcm, recorder.sampleRate)
-                val rewrite = cl.maarmapa.hexandroid.HexRewriteClient.fromPrefs(this)
-                val final = if (rewrite.disponible && RewriteSettings.reescrituraActivada(this))
-                                rewrite.rewrite(crudo, appDeFondo()) else crudo
-                HistoryStore.registrar(this, textoCrudo = crudo, textoFinal = final,
-                                       appFondo = appDeFondo(), duracionMs = duracion())
+                val rewrite = HexRewriteClient.desdePrefs(this)
+                val final = if (rewrite != null && rewrite.disponible && RewriteSettings.reescrituraActivada(this)) {
+                    runBlocking { rewrite.rewrite(crudo, appDeFondo()) }
+                } else {
+                    crudo
+                }
+                HistoryStore.registrar(
+                    this,
+                    textoCrudo = crudo,
+                    textoFinal = final,
+                    appFondo = appDeFondo(),
+                    duracionMs = duracion(),
+                )
                 input?.commitText(final, 1)
                 controller.showResult(final)
             } catch (e: Exception) {
@@ -85,5 +99,6 @@ class HexInputMethodService : InputMethodService() {
     }
 
     private fun appDeFondo(): String = "" // sprint 2: app de fondo vía UsageStats
-    private fun duracion(): Long = System.currentTimeMillis() - (controller.startedAtMs ?: 0L)
+    private fun duracion(): Long =
+        if (dictationStartedAtMs == 0L) 0L else (System.currentTimeMillis() - dictationStartedAtMs).coerceAtLeast(0L)
 }
