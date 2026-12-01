@@ -7,7 +7,9 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # ubuntu-latest era 26.04 el 22-nov-2026 y sdkmanager murió con
+    # "Failed to find package 'tools'" (run 44973114543). 24.04 sigue teniendo el SDK.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,6 +22,10 @@ jobs:
 
       - name: Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # El default pide el paquete "tools", que sdkmanager ya no encuentra
+          # (falló igual en ubuntu-24.04, run 46285128288).
+          packages: 'platform-tools'
 
       - name: Gradle (sin wrapper en el repo)
         uses: gradle/actions/setup-gradle@v4

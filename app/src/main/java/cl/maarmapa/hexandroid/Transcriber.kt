@@ -529,8 +529,10 @@ class ParakeetOnnxTranscriber(private val context: Context) : Transcriber {
             sesionEncoder = env.createSession(fEncoder.absolutePath, opciones)
             val sesionD = env.createSession(fDecoder.absolutePath, OrtSession.SessionOptions())
             // Tamaños de los estados LSTM [dim, 1, dim] leídos de la propia sesión.
-            val forma1 = (sesionD.getInputInfo("input_states_1").info as TensorInfo).shape
-            val forma2 = (sesionD.getInputInfo("input_states_2").info as TensorInfo).shape
+            val forma1 = (sesionD.inputInfo["input_states_1"]?.info as? TensorInfo)?.shape
+                ?: error("falta input_states_1 en decoder_joint")
+            val forma2 = (sesionD.inputInfo["input_states_2"]?.info as? TensorInfo)?.shape
+                ?: error("falta input_states_2 en decoder_joint")
             require(forma1[0] > 0 && forma1[2] > 0 && forma2[0] > 0 && forma2[2] > 0) {
                 "no se pudo inferir el tamaño de estado del decoder_joint"
             }
